@@ -1,0 +1,78 @@
+name: Playwright-Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:          # adds a manual "Run workflow" button
+
+permissions:
+  contents: read
+
+concurrency:                  # a newer push cancels an older run on the same branch
+  group: ui-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Run tests on Chrome
+        run: mvn --batch-mode clean test -Dbrowser=chrome -Dheadless=true
+
+      - name: Run tests on Firefox
+        run: mvn --batch-mode clean test -Dbrowser=firefox -Dheadless=true
+
+      - name: Set up Node (for the Allure CLI)
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Generate Allure report
+        if: ${{ !cancelled() }}
+        run: npx --yes allure generate target/allure-results -o allure-report
+
+      - name: Upload raw results, screenshots and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-output
+          path: |
+            target/allure-results
+            target/screenshots
+            target/logs
+          if-no-files-found: ignore
+
+      - name: Package report for GitHub Pages
+        if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: allure-report
+
+  deploy-report:
+    needs: test
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
