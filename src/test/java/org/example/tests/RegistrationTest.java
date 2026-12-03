@@ -2,12 +2,8 @@ package org.example.tests;
 
 import com.microsoft.playwright.Response;
 import org.example.model.RegistrationData;
-import org.example.pages.AccountPage;
-import org.example.pages.LoginPage;
 import org.example.pages.RegistrationPage;
 import org.junit.jupiter.api.Test;
-
-import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class RegistrationTest extends BaseTest {

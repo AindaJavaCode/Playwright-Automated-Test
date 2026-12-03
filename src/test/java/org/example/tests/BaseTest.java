@@ -25,7 +25,7 @@ public abstract class BaseTest {
         // Toolshop uses data-test, not Playwright's default data-testid
         playwright.selectors().setTestIdAttribute("data-test");
         browser = playwright.chromium().launch(
-                new BrowserType.LaunchOptions().setHeadless(true));
+                new BrowserType.LaunchOptions().setHeadless(false));
     }
 
     @AfterAll
