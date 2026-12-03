@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:                  # a newer push cancels an older run on the same branch
-  group: ui-tests-${{ github.ref }}
+  group: playwright-tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
