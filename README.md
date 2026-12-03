@@ -1,1 +1,1 @@
-Automated testing of https://practicesoftwaretesting.com/ using Java, JUnit, and Playwright
+Automated UI testing of https://practicesoftwaretesting.com/ using Java, JUnit, and Playwright
