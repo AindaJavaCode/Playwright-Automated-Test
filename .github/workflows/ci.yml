@@ -32,6 +32,9 @@ jobs:
           repository: testsmith-io/practice-software-testing
           path: toolshop
 
+      - name: Set up QEMU (lets this runner execute images built for another CPU architecture)
+        uses: docker/setup-qemu-action@v3
+
       - name: Start Toolshop (prebuilt images)
         working-directory: toolshop
         run: docker compose -f docker-compose.prod.yml up --pull missing -d
@@ -56,6 +59,10 @@ jobs:
             sleep 5
           done
           echo "Toolshop did not start"
+          echo "Runner architecture: $(uname -m)"
+          for img in $(docker compose -f toolshop/docker-compose.prod.yml config --images); do
+            echo "$img: $(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$img")"
+          done
           docker compose -f toolshop/docker-compose.prod.yml ps -a
           docker compose -f toolshop/docker-compose.prod.yml logs --tail=100
           exit 1
