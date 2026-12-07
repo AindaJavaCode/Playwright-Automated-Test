@@ -33,8 +33,12 @@ public class LandingPage {
     }
 
     public void searchForItem(LandingPageData data){
-        searchBar.fill(data.getSearchTerm1());
-        waitForSearchCompletion();
+        page.waitForResponse(
+                r -> r.url().contains("/products/search") && r.status() == 200 || r.status() == 204,
+                () -> {
+                    searchBar.fill(data.getSearchTerm1());
+                });
+        //waitForSearchCompletion();
     }
 
     public List<String> cycleThroughReturnedItems(){
