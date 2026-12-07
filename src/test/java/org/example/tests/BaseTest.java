@@ -10,7 +10,7 @@ import org.junit.jupiter.api.*;
 import java.nio.file.Paths;
 
 public abstract class BaseTest {
-    protected static final String BASE_URL = "https://practicesoftwaretesting.com";
+    protected static final String BASE_URL =  System.getProperty("baseUrl", "https://practicesoftwaretesting.com");
 
     private static Playwright playwright;
     private static Browser browser;

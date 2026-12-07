@@ -29,6 +29,32 @@ jobs:
           java-version: '26'
           cache: maven
 
+      - name: Checkout Toolshop
+        uses: actions/checkout@v4
+        with:
+          repository: testsmith-io/practice-software-testing
+          path: toolshop
+
+      - name: Start Toolshop
+        working-directory: toolshop
+        run: docker compose up -d
+
+      - name: Seed database
+        working-directory: toolshop
+        run: docker compose exec -T laravel-api php artisan migrate:fresh --seed
+
+      - name: Wait for Toolshop
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:4200 > /dev/null && exit 0
+            sleep 5
+          done
+          echo "Toolshop did not start"
+          exit 1
+
+      - name: Run tests
+        run: mvn --batch-mode clean test -DbaseUrl=http://localhost:4200
+
       - name: Install Playwright browsers and dependencies
         run: mvn exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install --with-deps chromium"
 
