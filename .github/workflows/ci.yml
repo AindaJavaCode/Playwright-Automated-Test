@@ -98,6 +98,22 @@ jobs:
         with:
           path: allure-report
 
+
+      - name: Start Toolshop (prebuilt images)
+        working-directory: toolshop
+        run: docker compose -f docker-compose.prod.yml up --pull missing -d
+
+      - name: Seed database
+        working-directory: toolshop
+        run: |
+          for i in $(seq 1 12); do
+            docker compose -f docker-compose.prod.yml exec -T laravel-api php artisan migrate:fresh --seed && exit 0
+            echo "Seed failed (attempt $i), retrying in 10s..."
+            sleep 10
+          done
+          docker compose -f docker-compose.prod.yml logs
+          exit 1    
+
   deploy-report:
     needs: test
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
