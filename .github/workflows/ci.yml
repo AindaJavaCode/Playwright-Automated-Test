@@ -15,113 +15,118 @@ concurrency:                  # a newer push cancels an older run on the same br
 
 jobs:
   test:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-
+    runs-on: ubuntu-latest
     steps:
-      - name: Check out code
-        uses: actions/checkout@v7
+          - name: Checkout this repo
+            uses: actions/checkout@v4
 
-      - name: Set up Java
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '26'
-          cache: maven
+          - name: Set up Java
+            uses: actions/setup-java@v4
+            with:
+            distribution: temurin
+            java-version: '26'        # keep whatever you already use
 
-      - name: Checkout Toolshop
-        uses: actions/checkout@v4
-        with:
-          repository: testsmith-io/practice-software-testing
-          path: toolshop
+          - name: Checkout Toolshop
+            uses: actions/checkout@v4
+            with:
+            repository: testsmith-io/practice-software-testing
+            path: toolshop
 
-      - name: Start Toolshop
-        working-directory: toolshop
-        run: docker compose up -d
+          - name: Start Toolshop (prebuilt images)
+            working-directory: toolshop
+            run: docker compose -f docker-compose.prod.yml up --pull missing -d
 
-      - name: Seed database
-        working-directory: toolshop
-        run: docker compose exec -T laravel-api php artisan migrate:fresh --seed
+          - name: Seed database
+            working-directory: toolshop
+            run: |
+                  for i in $(seq 1 12); do
+                    docker compose -f docker-compose.prod.yml exec -T laravel-api php artisan migrate:fresh --seed && exit 0
+                    echo "Seed failed (attempt $i), retrying in 10s..."
+                    sleep 10
+                  done
+                  docker compose -f docker-compose.prod.yml logs
+                  exit 1
 
-      - name: Wait for Toolshop
-        run: |
-          for i in $(seq 1 60); do
-            curl -sf http://localhost:4200 > /dev/null && exit 0
-            sleep 5
-          done
-          echo "Toolshop did not start"
-          exit 1
+          - name: Wait for Toolshop
+            run: |
+                  for i in $(seq 1 60); do
+                    curl -sf http://localhost:4200 > /dev/null && exit 0
+                    sleep 5
+                  done
+                  echo "Toolshop did not start"
+                  exit 1
+              
 
-      - name: Run tests
-        run: mvn --batch-mode clean test -DbaseUrl=http://localhost:4200
+          - name: Run tests
+            run: mvn --batch-mode clean test -DbaseUrl=http://localhost:4200
 
-      - name: Install Playwright browsers and dependencies
-        run: mvn exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install --with-deps chromium"
+          - name: Install Playwright browsers and dependencies
+            run: mvn exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install --with-deps chromium"
 
-      - name: Run tests on Chrome
-        run: mvn --batch-mode clean test -Dbrowser=chrome -Dheadless=true
+          - name: Run tests on Chrome
+            run: mvn --batch-mode clean test -Dbrowser=chrome -Dheadless=true
 
-      - name: Run tests on Firefox
-        run: mvn --batch-mode clean test -Dbrowser=firefox -Dheadless=true
+          - name: Run tests on Firefox
+            run: mvn --batch-mode clean test -Dbrowser=firefox -Dheadless=true
 
-      - name: Upload screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: target/screenshots/
+          - name: Upload screenshots
+            if: always()
+            uses: actions/upload-artifact@v4
+            with:
+              name: screenshots
+              path: target/screenshots/
 
-      - name: Set up Node (for the Allure CLI)
-        if: ${{ !cancelled() }}
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
+          - name: Set up Node (for the Allure CLI)
+            if: ${{ !cancelled() }}
+            uses: actions/setup-node@v7
+            with:
+              node-version: '22'
 
-      - name: Generate Allure report
-        if: ${{ !cancelled() }}
-        run: npx --yes allure generate target/allure-results -o allure-report
+          - name: Generate Allure report
+            if: ${{ !cancelled() }}
+            run: npx --yes allure generate target/allure-results -o allure-report
 
-      - name: Upload raw results, screenshots and logs
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-output
-          path: |
-            target/allure-results
-            target/screenshots
-            target/logs
-          if-no-files-found: ignore
+          - name: Upload raw results, screenshots and logs
+            if: ${{ !cancelled() }}
+            uses: actions/upload-artifact@v7
+            with:
+              name: test-output
+              path: |
+                target/allure-results
+                target/screenshots
+                target/logs
+              if-no-files-found: ignore
 
-      - name: Package report for GitHub Pages
-        if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: allure-report
+          - name: Package report for GitHub Pages
+            if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
+            uses: actions/upload-pages-artifact@v5
+            with:
+              path: allure-report
 
 
-      - name: Start Toolshop (prebuilt images)
-        working-directory: toolshop
-        run: docker compose -f docker-compose.prod.yml up --pull missing -d
+          - name: Start Toolshop (prebuilt images)
+            working-directory: toolshop
+            run: docker compose -f docker-compose.prod.yml up --pull missing -d
 
-      - name: Seed database
-        working-directory: toolshop
-        run: |
-          for i in $(seq 1 12); do
-            docker compose -f docker-compose.prod.yml exec -T laravel-api php artisan migrate:fresh --seed && exit 0
-            echo "Seed failed (attempt $i), retrying in 10s..."
-            sleep 10
-          done
-          docker compose -f docker-compose.prod.yml logs
-          exit 1    
+          - name: Seed database
+            working-directory: toolshop
+            run: |
+              for i in $(seq 1 12); do
+                docker compose -f docker-compose.prod.yml exec -T laravel-api php artisan migrate:fresh --seed && exit 0
+                echo "Seed failed (attempt $i), retrying in 10s..."
+              sleep 10
+              done
+              docker compose -f docker-compose.prod.yml logs
+              exit 1    
 
-      - name: Start Docker containers
-        run: docker compose up -d --build
+          - name: Start Docker containers
+            run: docker compose up -d --build
 
-      - name: Install Composer dependencies
-        run: docker compose exec -T laravel-api composer install --no-interaction --prefer-dist
+          - name: Install Composer dependencies
+            run: docker compose exec -T laravel-api composer install --no-interaction --prefer-dist
 
-      - name: Run Laravel migrations
-        run: docker compose exec -T laravel-api php artisan migrate:fresh --seed
+          - name: Run Laravel migrations
+            run: docker compose exec -T laravel-api php artisan migrate:fresh --seed
 
   deploy-report:
     needs: test
