@@ -5,10 +5,9 @@ import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.*;
+
+import java.nio.file.Paths;
 
 public abstract class BaseTest {
     protected static final String BASE_URL = "https://practicesoftwaretesting.com";
@@ -37,10 +36,28 @@ public abstract class BaseTest {
     void createContext() {
         context = browser.newContext();
         page = context.newPage();
+
+        // Diagnostics: must be registered before any navigation
+        page.onConsoleMessage(m -> System.out.println("CONSOLE: " + m.text()));
+        page.onPageError(e -> System.out.println("PAGE ERROR: " + e));
+        page.onRequestFailed(r -> System.out.println("REQ FAILED: " + r.url() + " " + r.failure()));
+        page.onResponse(r -> {
+            if (r.status() >= 400 || r.request().isNavigationRequest()) {
+                System.out.println("HTTP " + r.status() + " " + r.url());
+            }
+        });
     }
 
     @AfterEach
-    void closeContext() {
+    void closeContext(TestInfo testInfo) {
+        try {
+            System.out.println("END STATE: url=" + page.url() + " title=" + page.title());
+            String name = testInfo.getDisplayName().replaceAll("[^a-zA-Z0-9]", "_");
+            page.screenshot(new Page.ScreenshotOptions()
+                    .setPath(Paths.get("target/screenshots/" + name + ".png")));
+        } catch (Exception e) {
+            System.out.println("Diagnostics failed: " + e.getMessage());
+        }
         context.close();
     }
-}
+    }

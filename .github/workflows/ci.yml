@@ -38,6 +38,13 @@ jobs:
       - name: Run tests on Firefox
         run: mvn --batch-mode clean test -Dbrowser=firefox -Dheadless=true
 
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: target/screenshots/
+
       - name: Set up Node (for the Allure CLI)
         if: ${{ !cancelled() }}
         uses: actions/setup-node@v7
