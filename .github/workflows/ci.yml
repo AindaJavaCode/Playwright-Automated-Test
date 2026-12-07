@@ -47,13 +47,17 @@ jobs:
           docker compose -f docker-compose.prod.yml logs
           exit 1
 
-      - name: Wait for Toolshop
+      - name: Wait for Toolshop (UI and API)
         run: |
           for i in $(seq 1 60); do
-            curl -sf http://localhost:4200 > /dev/null && exit 0
+            if curl -sf http://localhost:4200 > /dev/null && curl -sf http://localhost:8091/status > /dev/null; then
+              exit 0
+            fi
             sleep 5
           done
           echo "Toolshop did not start"
+          docker compose -f toolshop/docker-compose.prod.yml ps -a
+          docker compose -f toolshop/docker-compose.prod.yml logs --tail=100
           exit 1
 
       - name: Install Playwright browsers and dependencies
@@ -61,6 +65,14 @@ jobs:
 
       - name: Run tests
         run: mvn --batch-mode clean test -Dbrowser=chrome -Dheadless=true -DbaseUrl=http://localhost:4200
+
+      - name: Toolshop diagnostics (on failure)
+        if: failure()
+        working-directory: toolshop
+        run: |
+          docker compose -f docker-compose.prod.yml ps -a
+          curl -i http://localhost:8091/status || true
+          docker compose -f docker-compose.prod.yml logs --tail=100
 
       - name: Upload screenshots
         if: always()
