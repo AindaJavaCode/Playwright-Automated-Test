@@ -33,12 +33,8 @@ public class LandingPage {
     }
 
     public void searchForItem(LandingPageData data){
-        page.waitForResponse(
-                r -> r.url().contains("/products/search") && r.status() == 200 || r.status() == 204,
-                () -> {
-                    searchBar.fill(data.getSearchTerm1());
-                });
-        //waitForSearchCompletion();
+        searchBar.fill(data.getSearchTerm1());
+        waitForSearchCompletion();
     }
 
     public List<String> cycleThroughReturnedItems(){
@@ -52,9 +48,10 @@ public class LandingPage {
 
     public void waitForSearchCompletion(){
         Response response = page.waitForResponse(
-                r -> r.url().equals("https://api.practicesoftwaretesting.com/products/search") && r.status() == 200 || r.status() == 204,
+                r -> r.url().contains("/products/search") && (r.status() == 200 || r.status() == 204),
                 searchButton::click);
 
+        // Results have arrived, now the DOM just needs to render them
         items.first().waitFor();
         List<Locator> all = items.all();
     }
