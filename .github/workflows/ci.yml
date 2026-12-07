@@ -94,6 +94,18 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Debug Allure
+        if: always()
+        run: |
+          pwd
+          ls -la
+          echo "--- allure dirs ---"
+          find . -type d -name "allure-results" -not -path "*/node_modules/*"
+          echo "--- result files ---"
+          find . -name "*-result.json" -not -path "*/node_modules/*" | head
+          echo "--- allure in dependency tree ---"
+          mvn --batch-mode dependency:tree | grep -i allure || echo "NO ALLURE DEPENDENCY"  
+
       - name: Generate Allure report
         if: ${{ !cancelled() }}
         run: npx --yes allure generate target/allure-results -o allure-report
@@ -119,17 +131,7 @@ jobs:
         if: always()
         run: find . -type d -name "allure-results" -not -path "*/node_modules/*"
 
-      - name: Debug Allure
-        if: always()
-        run: |
-          pwd
-          ls -la
-          echo "--- allure dirs ---"
-          find . -type d -name "allure-results" -not -path "*/node_modules/*"
-          echo "--- result files ---"
-          find . -name "*-result.json" -not -path "*/node_modules/*" | head
-          echo "--- allure in dependency tree ---"
-          mvn --batch-mode dependency:tree | grep -i allure || echo "NO ALLURE DEPENDENCY"  
+
 
   deploy-report:
     needs: test
