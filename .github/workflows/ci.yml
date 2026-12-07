@@ -4,7 +4,7 @@ on:
   push:
     branches: [master]
   pull_request:
-  workflow_dispatch:          # adds a manual "Run workflow" button
+  workflow_dispatch:          # adds a manual "Run workflow" buttonn
 
 permissions:
   contents: read
