@@ -114,6 +114,15 @@ jobs:
           docker compose -f docker-compose.prod.yml logs
           exit 1    
 
+      - name: Start Docker containers
+        run: docker compose up -d --build
+
+      - name: Install Composer dependencies
+        run: docker compose exec -T laravel-api composer install --no-interaction --prefer-dist
+
+      - name: Run Laravel migrations
+        run: docker compose exec -T laravel-api php artisan migrate:fresh --seed
+
   deploy-report:
     needs: test
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
