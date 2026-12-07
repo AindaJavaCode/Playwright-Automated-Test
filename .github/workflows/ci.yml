@@ -115,6 +115,10 @@ jobs:
         with:
           path: allure-report
 
+      - name: Find allure results
+        if: always()
+        run: find . -type d -name "allure-results" -not -path "*/node_modules/*"
+
   deploy-report:
     needs: test
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
