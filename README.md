@@ -1,1 +1,1 @@
-Automated UI testing of https://practicesoftwaretesting.com/ using Java, JUnit, and Playwright
+Automated UI testing of https://practicesoftwaretesting.com/ using Java, JUnit, and Playwright. After each push the tests are run in GitHub Actions which then creates an Allure Report available in GitHub pages
