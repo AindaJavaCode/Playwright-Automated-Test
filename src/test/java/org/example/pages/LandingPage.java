@@ -16,7 +16,8 @@ public class LandingPage {
     private final Locator searchBar;
     private final Locator searchButton;
     private final Locator items;
-
+    private final Locator card;
+    private final Locator productTitle;
 
     public LandingPage(Page page, String baseUrl) {
         this.page = page;
@@ -25,6 +26,8 @@ public class LandingPage {
         this.searchBar = page.getByTestId("search-query");
         this.searchButton = page.getByTestId("search-submit");
         this.items = page.getByTestId("product-name");
+        this.card = page.locator("a[data-test^='product-']").first();
+        this.productTitle = page.locator("h5[data-test^='product-name']").first();
 
     }
 
@@ -54,6 +57,21 @@ public class LandingPage {
         // Results have arrived, now the DOM just needs to render them
         items.first().waitFor();
         List<Locator> all = items.all();
+    }
+
+    public void selectProduct(){
+        Response response = page.waitForResponse(
+                r -> r.url().contains("/products/") && (r.status() == 200 || r.status() == 204),
+                items.first()::click);
+    }
+
+    public String returnProductCode(){
+        String dataTest = card.getAttribute("data-test");  // "product-01M9B64RXM8GGPZMTA073PGYG4"
+        return dataTest.replace("product-", "");
+    }
+
+    public String returnProductName(){
+        return productTitle.innerText().trim();
     }
 }
 
