@@ -13,6 +13,11 @@ concurrency:                  # a newer push cancels an older run on the same br
   group: playwright-tests-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
+  TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -132,7 +137,6 @@ jobs:
         run: find . -type d -name "allure-results" -not -path "*/node_modules/*"
 
 
-
   deploy-report:
     needs: test
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
@@ -147,3 +151,4 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+

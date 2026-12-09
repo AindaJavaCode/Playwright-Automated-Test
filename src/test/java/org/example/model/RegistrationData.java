@@ -31,6 +31,7 @@ public record RegistrationData(
                 "5555555555",
                 uniqueEmail,
                 "Pass$w0rd1");
+                //password exposed as site automatically deletes accounts
     }
 
     public String fullName() {
