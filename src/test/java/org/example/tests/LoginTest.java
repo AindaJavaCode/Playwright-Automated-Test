@@ -38,7 +38,7 @@ public class LoginTest extends BaseTest{
         Credentials standardUser = TestUsers.standardUser();
         loginPage.loginAs(standardUser);
         AccountPage accountPage = new AccountPage(page, BASE_URL);
-        assertThat(page).hasURL("https://practicesoftwaretesting.com/account");
+        assertThat(page).hasURL(Pattern.compile(".*/account"));
 
         for (Locator item : accountPage.myAccountBars()) {
             assertThat(item).isVisible();
