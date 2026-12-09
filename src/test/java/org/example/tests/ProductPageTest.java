@@ -47,6 +47,6 @@ public class ProductPageTest extends BaseTest {
         assertTrue(productPage.getImage());
     }
 
-
+//changed github email
 
 }
