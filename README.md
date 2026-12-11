@@ -181,7 +181,3 @@ npx --yes serve allure-report
 - Run tests in parallel, which needs a Playwright instance per thread. The suite currently runs sequentially.
 - Set up test data through the API instead of the UI.
 - Capture Playwright traces on failure, excluding login flows because traces record typed values.
-
-## Author
-
-Built by [@AindaJavaCode](https://github.com/AindaJavaCode).
