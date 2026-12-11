@@ -30,6 +30,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '26'
+          cache: maven
 
       - name: Checkout Toolshop
         uses: actions/checkout@v4
