@@ -10,10 +10,10 @@ import org.junit.jupiter.api.*;
 import java.nio.file.Paths;
 
 public abstract class BaseTest {
-    protected static final String BASE_URL =  System.getProperty("baseUrl", "https://practicesoftwaretesting.com");
+    protected static final String BASE_URL = System.getProperty("baseUrl", "https://practicesoftwaretesting.com");
 
     private static Playwright playwright;
-    private static Browser browser;
+    protected static Browser browser;
 
     private BrowserContext context;
     protected Page page;
@@ -24,7 +24,7 @@ public abstract class BaseTest {
         // Toolshop uses data-test, not Playwright's default data-testid
         playwright.selectors().setTestIdAttribute("data-test");
         browser = playwright.chromium().launch(
-                new BrowserType.LaunchOptions().setHeadless(true));
+                new BrowserType.LaunchOptions().setHeadless(false));
     }
 
     @AfterAll
@@ -32,9 +32,14 @@ public abstract class BaseTest {
         playwright.close();
     }
 
+    /** Subclasses override this to change how each test's context is created. */
+    protected Browser.NewContextOptions contextOptions() {
+        return new Browser.NewContextOptions();
+    }
+
     @BeforeEach
     void createContext() {
-        context = browser.newContext();
+        context = browser.newContext(contextOptions());
         page = context.newPage();
 
         // Diagnostics: must be registered before any navigation
@@ -50,6 +55,9 @@ public abstract class BaseTest {
 
     @AfterEach
     void closeContext(TestInfo testInfo) {
+        if (context == null) {
+            return; // setup failed before a context existed
+        }
         try {
             System.out.println("END STATE: url=" + page.url() + " title=" + page.title());
             String name = testInfo.getDisplayName().replaceAll("[^a-zA-Z0-9]", "_");
@@ -60,4 +68,4 @@ public abstract class BaseTest {
         }
         context.close();
     }
-    }
+}

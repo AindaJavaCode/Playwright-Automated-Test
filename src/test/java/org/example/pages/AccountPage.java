@@ -2,7 +2,6 @@ package org.example.pages;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
-
 import java.util.List;
 
 public class AccountPage {

@@ -1,7 +1,6 @@
 package org.example.tests;
 
 import com.microsoft.playwright.Locator;
-import com.microsoft.playwright.Response;
 import org.example.pages.LandingPage;
 import org.example.pages.ProductPage;
 import org.junit.jupiter.api.Test;
@@ -10,7 +9,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-public class ProductPageTest extends BaseTest {
+public class ProductPageTest extends BaseTest{
 
     //Verifies the title on the card on the landing page
     //Matches the title within the description on the product page
@@ -46,7 +45,5 @@ public class ProductPageTest extends BaseTest {
 
         assertTrue(productPage.getImage());
     }
-
-//changed github email
 
 }

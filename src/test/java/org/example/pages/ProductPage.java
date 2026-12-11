@@ -1,6 +1,7 @@
 package org.example.pages;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import java.util.List;
 
 public class ProductPage {
@@ -19,6 +20,7 @@ public class ProductPage {
     private final Locator productImage;
     private final Locator co2Chart;
     private final Locator price;
+    private final Locator orderCountErrorMessage;
 
 
     public ProductPage(Page page, LandingPage landingPage, String baseUrl) {
@@ -36,6 +38,7 @@ public class ProductPage {
         this.productImage = page.locator("//img[@class='figure-img img-fluid']");
         this.co2Chart = page.getByTestId("co2-rating-badge");
         this.price = page.getByTestId("unit-price");
+        this.orderCountErrorMessage = page.locator("//div[@aria-label='You can order at most 99 of this product.']");
 
     }
 
@@ -53,12 +56,60 @@ public class ProductPage {
     }
 
     public boolean getImage(){
-        if(productImage.isVisible()){
-            productImage.evaluate("(img) => img.complete && img.naturalWidth > 0");
-            return true;
-        }
-        return false;
+        return (Boolean) productImage.evaluate("(img) => img.complete && img.naturalWidth > 0");
     }
 
+    public void addItemToCart(){
+        addToCartButton.click();
+        Locator addedToBasketMessage = page.locator("//div[@aria-label='Product added to shopping cart.']");
+        //assert is done here as declaring locator outside the message would
+        //throw an error as message only exists on screen and
+        //in the DOM when add to basket button is clicked
+        assertThat(addedToBasketMessage).isVisible();
+    }
+
+    public void addItemToCart(int number){
+        for(int i = 0; i < number; i++){
+            addToCartButton.click();
+        }
+        List<Locator> addedToBasketMessage = page.locator("//div[@aria-label='Product added to shopping cart.']").all();
+        assertThat(addedToBasketMessage.getLast()).isVisible();
+    }
+
+    public int basketValue(int expectedValue){
+        waitForBasketValue(expectedValue);
+        String basketNumberValue = page.getByTestId("cart-quantity").innerText();
+        return Integer.parseInt(basketNumberValue);
+    }
+
+    public void waitForBasketValue(int expectedValue) {
+        assertThat(page.getByTestId("cart-quantity"))
+                .hasText(String.valueOf(expectedValue));
+    }
+
+    public void enterValueInProductCountField(String count){
+        productCountField.fill(count);
+    }
+
+    public boolean getOrderCountErrorMessage(){
+        return orderCountErrorMessage.isVisible();
+    }
+
+    public void incrementValue(int incrementValue){
+        for(int i = 0; i < incrementValue; i++){
+            incrementProductButton.click();
+        }
+    }
+
+    public void decrementValue(int incrementValue) {
+        for (int i = 0; i < (incrementValue + 4); i++) {
+            decrementProductButton.click();
+        }
+
+    }
+
+    public int getProductFieldCount(){
+        return Integer.parseInt(productCountField.inputValue());
+    }
 
 }

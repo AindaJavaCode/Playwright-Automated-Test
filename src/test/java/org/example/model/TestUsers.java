@@ -20,7 +20,7 @@ public final class TestUsers {
         return new Credentials("name@email.com", required("TEST_USER_PASSWORD"));
     }
 
-    private static String required(String key) {
+    public static String required(String key) {
         String value = DOTENV.get(key); // real env vars take priority over .env
         if (value == null || value.isBlank()) {
             throw new IllegalStateException("Missing required environment variable: " + key);
