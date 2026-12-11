@@ -1,242 +1,187 @@
-# Playwright Demo
+# Playwright Automated Tests
 
-End-to-end UI tests for the [Practice Software Testing "Toolshop"](https://practicesoftwaretesting.com) application, written with **Playwright for Java**. In CI the tests run against a **Dockerized copy of Toolshop** started on the GitHub Actions runner, and the results are published as an **Allure report on GitHub Pages**.
+[![Playwright Tests](https://github.com/AindaJavaCode/Playwright-Automated-Test/actions/workflows/ci.yml/badge.svg)](https://github.com/AindaJavaCode/Playwright-Automated-Test/actions/workflows/ci.yml)
+![Java](https://img.shields.io/badge/Java-26-orange)
+![Playwright](https://img.shields.io/badge/Playwright-for%20Java-2EAD33)
+![JUnit](https://img.shields.io/badge/JUnit-5-25A162)
+![Allure](https://img.shields.io/badge/Report-Allure-purple)
 
-![Playwright-Tests](https://github.com/<owner>/playwright-demo/actions/workflows/ci.yml/badge.svg)
+End-to-end UI tests for [Practice Software Testing's "Toolshop"](https://practicesoftwaretesting.com), an open-source e-commerce demo, written with **Playwright for Java**, **JUnit 5** and **Allure**.
 
-**Latest test report:** `https://<owner>.github.io/playwright-demo/` (published from `master`)
+In CI the suite starts its **own copy of Toolshop in Docker**, seeds it with known data, runs the tests against it and publishes an **Allure report to GitHub Pages**. Every run starts from the same clean state, so a failure points at the application or the tests, not at leftover data.
 
-## Contents
+**[Latest test report](https://aindajavacode.github.io/Playwright-Automated-Test/)** · **[CI runs](https://github.com/AindaJavaCode/Playwright-Automated-Test/actions)**
 
-- [Tech stack](#tech-stack)
-- [Key classes](#key-classes)
-- [Getting started](#getting-started)
-- [Configuration and secrets](#configuration-and-secrets)
-- [Running Toolshop locally](#running-toolshop-locally)
-- [Running the tests](#running-the-tests)
-- [Continuous integration](#continuous-integration)
-- [Conventions](#conventions)
-- [Troubleshooting](#troubleshooting)
+## Highlights
 
-## Tech stack
+- **Hermetic CI.** The application under test is brought up with Docker Compose on the runner, seeded, and health-checked (UI and API) before a single test runs.
+- **Log in once, test many.** Tests that need a user reuse a saved Playwright session instead of driving the login form every time, while each test still gets its own isolated browser context.
+- **Waits driven by events, not sleeps.** The suite uses Playwright's auto-waiting actions, retrying assertions and `waitForResponse`. There is no `Thread.sleep` anywhere.
+- **Failures you can debug.** Every test logs console output, page errors, failed requests and HTTP errors, and saves a screenshot. CI uploads them and prints Toolshop's container logs when the environment itself misbehaves.
+- **Secrets handled properly.** Credentials come from environment variables (GitHub Actions secrets in CI, a git-ignored `.env` locally), and `Credentials.toString()` masks the password so it can't leak into logs.
+- **Layered, readable structure.** Page objects own the locators, test data lives in records, and shared browser behaviour lives in two small base classes.
 
-| Tool | Purpose |
+## What is tested
+
+| Test class | Login needed | Scenarios |
+| --- | --- | --- |
+| `LoginTest` | No | An invalid password and an unknown email are both rejected with an error. Valid credentials land on the account page with all four account navigation items visible. |
+| `RegistrationTest` | No | Registering with valid, unique data returns `201 Created` from the `/users/register` API call, asserted at the network response. |
+| `LandingPageTest` | No | Searching for "pliers" returns only products whose names match. |
+| `ProductPageTest` | No | The product name on the listing card matches the product page. The key page elements are visible and the product image actually loaded (not a broken link). |
+| `LoggedInProductTest` | Yes | Adding one item updates the basket. The basket counter stays correct after 101 additions. The quantity field shows a validation message above 99. The increment and decrement buttons work and stop at 1. |
+
+## Architecture
+
+```mermaid
+flowchart TD
+    tests["LoginTest, RegistrationTest,<br/>LandingPageTest, ProductPageTest"]
+    loggedIn["LoggedInProductTest"]
+    authBase["AuthenticatedTest<br/>logs in once, saves the session"]
+    base["BaseTest<br/>browser, context, diagnostics, screenshots"]
+    pages["Page objects<br/>Login, Account, Landing, Product, Registration"]
+
+    tests -->|extends| base
+    loggedIn -->|extends| authBase
+    authBase -->|extends| base
+    tests -->|uses| pages
+    loggedIn -->|uses| pages
+```
+
+| Layer | Classes | Responsibility |
+| --- | --- | --- |
+| Base | `BaseTest` | Launches Chromium once per test class and a fresh browser context for every test. Registers the diagnostics listeners before any navigation. Saves a screenshot and the final URL after each test. |
+| Authenticated base | `AuthenticatedTest` | Extends `BaseTest` and overrides one hook, `contextOptions()`, so each context starts already logged in. |
+| Page objects | `LoginPage`, `AccountPage`, `LandingPage`, `ProductPage`, `RegistrationPage` | Locators and user actions for one page each. |
+| Test data | `Credentials`, `RegistrationData`, `LandingPageData`, `TestUsers` | Records and small classes. `TestUsers` reads and validates secrets and fails fast with a clear message if one is missing. |
+| Tests | `*Test` classes | Scenarios and assertions. |
+
+## Design decisions
+
+**Stable locators.** Locators use the application's `data-test` attributes through `getByTestId`. The test-id attribute is configured once in `BaseTest`, because Toolshop uses `data-test` rather than Playwright's default `data-testid`.
+
+**Assertions live in the tests.** Page objects expose actions, locators and values. Where a page object does use Playwright's retrying `assertThat`, it is only as a synchronisation point, for example waiting for the basket counter to update or for the next page of products to replace the previous one.
+
+**Session reuse with storage state.** `AuthenticatedTest` logs in once through the real `LoginPage`, waits for the redirect to the account page so the token is certainly stored, and saves the cookies and local storage to `target/auth/user.json`. Every test then creates a new context loaded from that file. Toolshop's access tokens are short-lived (5 minutes), so the session is refreshed after 4 minutes and a long run never hits an expired token. The saved file contains a live token and sits under `target/`, which is git-ignored. `LoginTest` deliberately extends `BaseTest` instead, so the login flow is still tested through the UI with a clean context.
+
+**Test isolation.** Every test gets a new browser context, so cookies, local storage and the shopping cart never leak between tests. Registration uses a timestamped email address, so the test can be re-run against the same database.
+
+**Diagnostics by default.** `BaseTest` prints console messages, uncaught page errors, failed requests, navigations and any HTTP response with status 400 or higher, then saves a screenshot named after the test. These are uploaded as a CI artifact.
+
+**Secrets.** `TestUsers` uses [dotenv-java](https://github.com/cdimascio/dotenv-java), where real environment variables take priority over a local `.env` file, so the same code runs on a laptop and in CI. `.env` is git-ignored, the CI workflow reads the values from GitHub Actions secrets, and `Credentials.toString()` prints `password=****`.
+
+## Continuous integration
+
+The workflow is [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+```mermaid
+flowchart LR
+    a["Push or pull request"] --> b["Start Toolshop<br/>in Docker"]
+    b --> c["Seed database"]
+    c --> d["Wait for UI and API"]
+    d --> e["Run Playwright tests"]
+    e --> f["Generate Allure report"]
+    f --> g["Deploy to GitHub Pages<br/>master only"]
+```
+
+| Step | What happens |
 | --- | --- |
-| Java (Temurin 26 in CI) | Language. Records are used for test data |
-| Maven | Build and dependency management |
-| Playwright for Java | Browser automation and auto-waiting assertions |
-| JUnit 5 | Test runner |
-| dotenv-java | Loads local secrets from a `.env` file |
-| Allure | Test reporting |
-| Docker Compose | Runs the Toolshop application under test |
-| GitHub Actions + GitHub Pages | Runs the suite and publishes the report |
+| Start Toolshop | Checks out [testsmith-io/practice-software-testing](https://github.com/testsmith-io/practice-software-testing) and starts its prebuilt images with `docker compose`. QEMU is set up so images built for another CPU architecture still run. |
+| Seed | Runs `php artisan migrate:fresh --seed` for a clean database with the demo data. The API may still be starting, so this retries up to 12 times, 10 seconds apart. |
+| Wait | Polls the UI (`:4200`) and the API health endpoint (`:8091/status`) for up to 5 minutes. If either never responds, it prints image architectures, container status and logs, then fails. |
+| Test | Installs Chromium with its OS dependencies and runs `mvn clean test` with `-DbaseUrl=http://localhost:4200`. |
+| Report | Uploads screenshots and raw results, generates the Allure report, and on `master` publishes it to GitHub Pages, even when some tests failed, so there is always something to investigate. |
 
-## Key classes
+Safeguards:
 
-| Class | Responsibility |
-| --- | --- |
-| `LoginPage` | Locators and actions for `/auth/login`. `open()` navigates, `loginAs(Credentials)` fills the form and submits. |
-| `AccountPage` | Locators for the account area (`/auth/account`), including the navigation items exposed through `myAccountBars()`. |
-| `Credentials` | A record holding `email` and `password`. Its `toString()` masks the password so it can't leak into logs or reports. |
-| `TestUsers` | Reads credentials from environment variables (or `.env` locally) and returns `Credentials` objects. Fails fast with a clear message if a variable is missing. |
+- A newer push cancels the run in progress on the same branch (`concurrency`).
+- The workflow token is read-only by default. Only the deploy job receives `pages: write` and `id-token: write`.
+- Pull requests run the tests but do not publish a report. Secrets are not passed to pull requests from forks, so the login-dependent tests are expected to fail there.
+- The test account's credentials are stored as the repository secrets `TEST_USER_EMAIL` and `TEST_USER_PASSWORD`, and GitHub masks them in the logs.
 
 ## Getting started
 
 ### Prerequisites
 
-- A JDK matching the version used in CI (currently 26)
+- JDK 26 (the version set in `pom.xml` and used in CI)
 - Maven 3.9 or later
-- Docker with Compose (to run Toolshop locally)
-- Node.js 22 (only needed to generate the Allure report locally)
+- Docker with Compose, to run Toolshop locally
+- Node.js 22, only to generate the Allure report locally
 
-### Setup
-
-1. Clone the repository.
-2. Create your local secrets file from the template:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-3. Open `.env` and fill in the credentials of a test account that exists in Toolshop.
-4. Install Chromium and its OS dependencies (first run only):
-
-   ```bash
-   mvn exec:java -Dexec.classpathScope=test -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install --with-deps chromium"
-   ```
-
-## Configuration and secrets
-
-### Environment variables (secrets)
-
-| Variable | Required | Description |
-| --- | --- | --- |
-| `TEST_USER_EMAIL` | Yes | Email of the test account used for login tests |
-| `TEST_USER_PASSWORD` | Yes | Password of that account |
-
-### System properties (passed to Maven with `-D`)
-
-| Property | Example | Description |
-| --- | --- | --- |
-| `baseUrl` | `http://localhost:4200` | Site under test. CI points this at the local Toolshop container |
-| `browser` | `chrome` | Browser the tests launch |
-| `headless` | `true` | Run without a visible browser window (used in CI) |
-
-### How secrets are handled
-
-Passwords are used by the tests but never stored in the code or the repository.
-
-- **Local development:** secrets live in a `.env` file in the project root. `.env` is listed in `.gitignore`, so it is never committed. A `.env.example` with placeholder values **is** committed, so teammates know which variables to set.
-- **Resolution order:** `TestUsers` uses [dotenv-java](https://github.com/cdimascio/dotenv-java) with `ignoreIfMissing()`. Real environment variables take priority over `.env`, so the same code works locally (file) and in CI (environment).
-- **CI:** values are stored as GitHub Actions secrets (*Settings → Secrets and variables → Actions*). The workflow maps them to the `TEST_USER_EMAIL` and `TEST_USER_PASSWORD` environment variables, and GitHub masks the values in logs automatically.
-- **Accidental logging:** `Credentials.toString()` prints `password=****`, so logging or asserting on the object doesn't expose the password.
-- **No hard-coded real credentials:** tests for failure cases (for example a wrong password) may use obviously fake values. Only the real test account comes from the environment.
-- **Treat reports as public:** the Allure report is published to GitHub Pages, which is publicly readable for public repositories. Don't attach anything sensitive to the report, and remember that failure screenshots can capture the email field. Don't upload Playwright traces from login tests either, because traces record values passed to `fill()`.
-- **Least privilege in CI:** the workflow defaults to `contents: read`. Only the report deployment job is granted `pages: write` and `id-token: write`.
-
-Good practice that goes with this setup:
-
-- Use a **dedicated test account** with minimal permissions, never a real user's login.
-- If a saved login session (`storageState`) is ever used to skip the login form, treat that file like a password and add it to `.gitignore`.
-- If a secret was ever committed, deleting it in a later commit is not enough because it remains in Git history. **Change the password first**, then optionally scrub history.
-
-#### Checking that `.env` is really ignored
-
-`.gitignore` only affects files Git is not already tracking. If `.env` appears in your IDE's commit window, it is already tracked:
+### 1. Install the browser
 
 ```bash
-git rm --cached .env          # stop tracking, keep the local file
-git check-ignore -v .env      # should print the matching .gitignore rule
+mvn exec:java -Dexec.classpathScope=test -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install --with-deps chromium"
 ```
 
-## Running Toolshop locally
-
-CI runs Toolshop from its prebuilt Docker images. You can do exactly the same on your machine:
+### 2. Start Toolshop locally
 
 ```bash
-git clone https://github.com/testsmith-io/practice-software-testing toolshop
-cd toolshop
-
-# start the UI, API and database
+git clone https://github.com/testsmith-io/practice-software-testing ../toolshop
+cd ../toolshop
 docker compose -f docker-compose.prod.yml up --pull missing -d
-
-# create and seed the database
 docker compose -f docker-compose.prod.yml exec -T laravel-api php artisan migrate:fresh --seed
 ```
 
-When it is ready:
+When it is ready, the UI is at <http://localhost:4200> and the API health check is at <http://localhost:8091/status>. If the seed command fails because the containers are still starting, wait a few seconds and run it again.
 
-- UI: <http://localhost:4200>
-- API health check: <http://localhost:8091/status>
+### 3. Add test credentials
 
-The seed command can fail while the containers are still starting. Wait a few seconds and run it again (CI retries it automatically). The test account in your `.env` must exist in the seeded data.
+Create a `.env` file in the project root containing a customer account that exists in the seeded Toolshop data:
 
-## Running the tests
-
-```bash
-mvn clean test -Dbrowser=chrome -Dheadless=true -DbaseUrl=http://localhost:4200
-mvn clean test -Dtest=LoginTest ...   # run a single test class
+```
+TEST_USER_EMAIL=your-test-account@example.com
+TEST_USER_PASSWORD=your-test-password
 ```
 
-Drop `-Dheadless=true` (or set it to `false`) to watch the browser.
+`.env` is git-ignored. In CI the same two names come from GitHub Actions secrets.
 
-To generate the Allure report from the results the same way CI does:
+### 4. Run the tests
+
+```bash
+mvn clean test -DbaseUrl=http://localhost:4200
+
+# a single class
+mvn test -Dtest=LoginTest -DbaseUrl=http://localhost:4200
+```
+
+Screenshots are written to `target/screenshots/`.
+
+### 5. View the Allure report
 
 ```bash
 npx --yes allure generate target/allure-results -o allure-report
+npx --yes serve allure-report
 ```
 
-If opening `allure-report/index.html` directly shows a blank page, serve the folder with a static server, for example `npx --yes serve allure-report`.
+## Configuration
 
-## Continuous integration
+| Name | Kind | Default | Description |
+| --- | --- | --- | --- |
+| `TEST_USER_EMAIL` | Environment variable or `.env` | none (required) | Email of the test account |
+| `TEST_USER_PASSWORD` | Environment variable or `.env` | none (required) | Password of the test account |
+| `baseUrl` | Maven system property (`-DbaseUrl=...`) | `https://practicesoftwaretesting.com` | Site under test |
 
-The workflow is [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and is named **Playwright-Tests**.
+## Project structure
 
-### Triggers and safeguards
+```
+.
+├── .github/workflows/ci.yml        CI: Toolshop in Docker, tests, Allure report, Pages deploy
+├── pom.xml                         Playwright, JUnit 5, Allure, dotenv-java
+└── src/test/java/org/example
+    ├── model/                      Credentials, RegistrationData, LandingPageData, TestUsers
+    ├── pages/                      LoginPage, AccountPage, LandingPage, ProductPage, RegistrationPage
+    └── tests/                      BaseTest, AuthenticatedTest and the five test classes
+```
 
-| Setting | Behaviour |
-| --- | --- |
-| `push` to `master` | Runs the suite and publishes the report |
-| `pull_request` | Runs the suite (the report is **not** published) |
-| `workflow_dispatch` | Adds a manual **Run workflow** button in the Actions tab |
-| `concurrency` | A newer push cancels an older run on the same branch, so only the latest commit is tested |
-| `permissions: contents: read` | Least-privilege default for the workflow token |
+## Roadmap
 
-### Jobs and steps
+- Switch browser and headless mode through system properties. The suite currently runs headless Chromium.
+- Run Firefox and WebKit as a CI matrix.
+- Run tests in parallel, which needs a Playwright instance per thread. The suite currently runs sequentially.
+- Set up test data through the API instead of the UI.
+- Capture Playwright traces on failure, excluding login flows because traces record typed values.
 
-The pipeline has two jobs: `test` runs everything, and `deploy-report` publishes the report.
+## Author
 
-**Job `test`**
-
-| Phase | Steps | What happens |
-| --- | --- | --- |
-| Set up | Checkout this repo, set up Java | Checks out the tests and installs Temurin 26 |
-| Start Toolshop | Checkout Toolshop, set up QEMU, start containers, seed database, wait for readiness | See [How the Dockerized website is handled](#how-the-dockerized-website-is-handled) |
-| Test | Install Playwright, run tests | Installs Chromium and runs `mvn clean test` against the container |
-| Diagnostics | Toolshop diagnostics (on failure) | Prints container status, the API health response, and the last 100 log lines |
-| Reporting | Upload screenshots, set up Node, generate Allure report, upload raw results, package report for Pages | See [Reports and artifacts](#reports-and-artifacts) |
-
-Two steps, **Debug Allure** and **Find allure results**, only print directory listings and the Allure entry in the Maven dependency tree. They are diagnostics for report problems and can be removed once reporting is stable.
-
-**Job `deploy-report`**
-
-Runs after `test`, on `master` only, and deploys the packaged Allure report to GitHub Pages. It runs even if some tests failed (it only skips when the run is cancelled), so a failing run still has a report to investigate.
-
-### How the Dockerized website is handled
-
-Toolshop is a separate open-source project, so the workflow checks it out next to the tests and runs it from its prebuilt images.
-
-1. **Checkout:** `testsmith-io/practice-software-testing` is cloned into a `toolshop/` folder inside the runner's workspace.
-2. **QEMU:** `docker/setup-qemu-action` lets the runner execute images built for a different CPU architecture, in case a prebuilt Toolshop image doesn't match the runner's.
-3. **Start:** `docker compose -f docker-compose.prod.yml up --pull missing -d` pulls any images that aren't present and starts the containers in the background.
-4. **Seed:** `php artisan migrate:fresh --seed` runs inside the `laravel-api` container to build a clean database with the demo data (including the test account). The API may not be ready yet, so the step retries up to 12 times, 10 seconds apart. If every attempt fails, it prints the container logs and fails the job.
-5. **Wait:** the workflow polls the UI (`http://localhost:4200`) and the API health endpoint (`http://localhost:8091/status`) every 5 seconds, for up to 60 attempts (about 5 minutes). Tests only start once **both** respond. If they never do, the step prints the runner architecture, each image's OS and architecture, the container list, and the last 100 log lines, then fails.
-6. **Target:** the test step passes `-DbaseUrl=http://localhost:4200`, so the same tests that run against any other environment run against the container.
-7. **Teardown:** there is no cleanup step. The runner is discarded when the job ends, and the containers go with it.
-
-Because the site is rebuilt and reseeded on every run, tests always start from the same known data.
-
-### Secrets in CI
-
-Add these under *Settings → Secrets and variables → Actions → New repository secret*:
-
-- `TEST_USER_EMAIL`
-- `TEST_USER_PASSWORD`
-
-The workflow reads them in a top-level `env:` block, which makes them available to the tests as environment variables. GitHub does not pass secrets to workflows triggered by pull requests from **forks**, so login tests will fail on fork PRs by design.
-
-### Reports and artifacts
-
-| Artifact | Contents | When |
-| --- | --- | --- |
-| `screenshots` | `target/screenshots/` | Always |
-| `test-output` | `target/allure-results`, `target/screenshots`, `target/logs` | Unless the run is cancelled |
-| Pages artifact | The generated `allure-report/` folder | `master` only, unless cancelled |
-
-Download artifacts from the **Summary** page of a workflow run. The Allure report is generated with `npx --yes allure generate target/allure-results -o allure-report` (Node 22 is installed for this step).
-
-### One-time GitHub Pages setup
-
-Publishing only works after you enable it: *Settings → Pages → Build and deployment → Source: **GitHub Actions***. The deployed URL is shown on the `github-pages` environment of the `deploy-report` job.
-
-## Conventions
-
-- **Page objects describe the page, tests make the claims.** Page classes hold locators and actions. Assertions live in the test classes, for example `assertThat(accountPage.userMenu()).isVisible()`.
-- **Use Playwright's `assertThat`**, not `isVisible()` in an `if`. It retries until the condition is met or times out, which avoids flaky tests. Make sure the static import is `com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat`.
-- **Verify login by what the app does, not by navigating yourself.** After `loginAs(...)`, assert the URL and visible content instead of calling `accountPage.open()`. Opening the account page directly skips the redirect you are trying to test and can cancel the login request mid-flight.
-- **Match URLs with a pattern when the host varies**, for example `assertThat(page).hasURL(Pattern.compile(".*/account.*"))`.
-- **Fail fast on missing configuration.** `TestUsers` throws a descriptive error rather than letting a test fail later with a confusing message.
-
-## Troubleshooting
-
-| Problem | Fix |
-| --- | --- |
-| IDE offers no Maven dependency for `dotenv-java` | The IDE's Maven index is probably empty. Add the dependency to `pom.xml` manually, then reload Maven. |
-| `Credentials is abstract; cannot be instantiated` or `email()` not resolving | The import points at a library class with the same name. Remove the wrong import or rename the record to `UserCredentials`. |
-| `record` is highlighted as an error | Set the language level and `maven.compiler.release` to a version that supports records (16 or later). |
-| `Missing required environment variable` | Create `.env` from `.env.example`, or set the variables in your run configuration or CI secrets. |
-| `.env` shows up in the commit window | See [Checking that `.env` is really ignored](#checking-that-env-is-really-ignored). |
-| CI step "Wait for Toolshop" fails | Read the printed diagnostics: check the image architectures against the runner architecture, and the container logs for errors. |
-| CI step "Seed database" fails after retries | The API container never became ready. Check the logs printed at the end of the step. |
-| Login passes locally but fails in CI | Check the secrets match an account that exists in the freshly seeded Toolshop data. |
-| `deploy-report` fails | Make sure GitHub Pages is enabled with the **GitHub Actions** source, and that the run was on `master`. |
+Built by [@AindaJavaCode](https://github.com/AindaJavaCode).
